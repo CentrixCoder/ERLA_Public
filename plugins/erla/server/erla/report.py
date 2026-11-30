@@ -69,9 +69,10 @@ def export(cfg: Config, name: str, payload: dict, hits: list[dict]) -> list[Path
     return [jp, cp]
 
 
-def append_log(cfg: Config, record: dict[str, Any], name: str = "retrieval_log.jsonl") -> Path:
+def append_log(cfg: Config, record: dict[str, Any], name: str = "retrieval_log.jsonl",
+               max_bytes: int | None = None) -> Path:
     record = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **record}
-    return safeio.append_jsonl(cfg, cfg.log_dir / name, record)
+    return safeio.append_jsonl(cfg, cfg.log_dir / name, record, max_bytes=max_bytes)
 
 
 FEEDBACK_STEP = 0.05            # +5 % per 'useful', -5 % per 'not_useful'

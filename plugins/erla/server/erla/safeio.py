@@ -212,13 +212,23 @@ def _append_lock(p: WritablePath) -> Generator[None, None, None]:
         os.close(fd)
 
 
-def append_text_at(p: WritablePath, text: str) -> WritablePath:
+def append_text_at(p: WritablePath, text: str, max_bytes: int | None = None) -> WritablePath:
     """Append ``text`` whole: one write under the cross-process lock, so concurrent writers never lose or
-    interleave lines."""
+    interleave lines. With ``max_bytes``, a log at or past that size first rolls over to ``<stem>.1<suffix>``
+    (one older generation, replaced each time), under the same lock, so no writer appends to a file that is
+    being moved. A rollover that fails (a reader holding the file open on Windows) is retried on the next
+    append; the line is still written."""
     data = text.encode("utf-8")
     parent_at(p)
-    with _append_lock(p), open(p, "ab") as fh:
-        fh.write(data)
+    with _append_lock(p):
+        if max_bytes is not None:
+            try:
+                if os.path.getsize(p) >= max_bytes:
+                    os.replace(p, p.with_name(f"{p.stem}.1{p.suffix}"))
+            except OSError:
+                pass
+        with open(p, "ab") as fh:
+            fh.write(data)
     return p
 
 
@@ -354,13 +364,16 @@ def write_text(g: Policy, path: Path | str, text: str, *, setup: bool = False) -
     return write_text_at(check(g, path, setup=setup), text)
 
 
-def append_text(g: Policy, path: Path | str, text: str, *, setup: bool = False) -> WritablePath:
-    return append_text_at(check(g, path, setup=setup), text)
+def append_text(g: Policy, path: Path | str, text: str, *, setup: bool = False,
+                max_bytes: int | None = None) -> WritablePath:
+    # the rolled generation sits in the same checked folder as the log (append_text_at), so one check covers both
+    return append_text_at(check(g, path, setup=setup), text, max_bytes)
 
 
-def append_jsonl(g: Policy, path: Path | str, record: dict[str, Any], *, setup: bool = False) -> WritablePath:
+def append_jsonl(g: Policy, path: Path | str, record: dict[str, Any], *, setup: bool = False,
+                 max_bytes: int | None = None) -> WritablePath:
     import json
-    return append_text(g, path, json.dumps(record, default=str) + "\n", setup=setup)
+    return append_text(g, path, json.dumps(record, default=str) + "\n", setup=setup, max_bytes=max_bytes)
 
 
 @contextmanager

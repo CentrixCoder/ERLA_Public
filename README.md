@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/CentrixCoder/ERLA_Public/actions/workflows/ci.yml/badge.svg)](https://github.com/CentrixCoder/ERLA_Public/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.6-blue)](https://github.com/CentrixCoder/ERLA_Public/releases/latest)
+[![Version](https://img.shields.io/badge/version-1.0.7-blue)](https://github.com/CentrixCoder/ERLA_Public/releases/latest)
 [![Status: production](https://img.shields.io/badge/status-production-brightgreen.svg)](#status)
 
 **Find · Verify · Build.** ERLA is a Claude plugin that brings a growing team of specialized agents
@@ -17,6 +17,16 @@ Updated automatically at every release; older versions are listed under
 [Releases](https://github.com/CentrixCoder/ERLA_Public/releases).
 
 <!-- release-notes:start -->
+### 1.0.7
+
+- **Clearer quote checks:** a quote sent to `verify_packet` with its words in `value` instead of `text` is now
+  reported as a malformed call, and the reply names the field to use, so the agent corrects it and the quote is
+  actually checked. Such calls no longer count as failed verifications.
+- **Answer checks are logged:** each chat answer the answer check looks at adds one line to the site's log (the
+  outcome and counts only, never the answer's text), so how often answers reach you unverified can be measured.
+- **Smaller logs:** the per-call tool log rolls over at 20 MB instead of growing without limit.
+- **Upgrade:** quit and reopen the Claude app. No re-index is needed.
+
 ### 1.0.6
 
 - **Correct a document's details:** a document indexed with a weak title, a wrong year or the wrong authority tier
@@ -37,12 +47,6 @@ Updated automatically at every release; older versions are listed under
 - **Self-consistency:** an answer whose summary disagrees with its values table, whose table gives two values for
   the same conditions without naming the conflict, or that reports one property's value as another's is sent back.
 - **Not checked by code:** a sentence that reverses or negates its source's own words.
-- **Upgrade:** quit and reopen the Claude app. No re-index is needed.
-
-### 1.0.4
-
-- **Fix:** after a document changes, semantic search now reliably waits for the next refresh instead of
-  sometimes answering from vectors of text that was removed.
 - **Upgrade:** quit and reopen the Claude app. No re-index is needed.
 
 <!-- release-notes:end -->
@@ -231,16 +235,14 @@ Handbook tables are indexed with their row and column labels, so table values ve
 first refresh under 1.0.0).
 
 The latest production-readiness assessment, on 2026-11-30 against 1.0.6, rated both layers Production: the
-software (tests, gates, packaging) and the AI (evaluations, code-enforced checks). It found no major defect. The
-smaller findings each have an owner and a target release. Known limits:
+software (tests, gates, packaging) and the AI (evaluations, code-enforced checks). It found no major defect.
+1.0.7 fixes the findings that code could fix; the rest each have an owner. Known limits:
 
 - A value in a table whose headings did not survive extraction is reported NOT VERIFIED, with the page and
   column to read.
 - Some long analyses cost more than their targets.
 - Two rules (following a link a document asks for, getting around a paywall) rest on the agent's judgment.
-- 1.0.6 was tested on Windows only: the Linux CI run did not start.
-- The tool-call log (`logs/tool_calls.jsonl` in the site folder) is not rotated. With the control panel open it
-  grows by tens of MB a month, and you can delete it safely.
+- 1.0.6 and 1.0.7 were tested on Windows only: the Linux CI run did not start.
 
 Check a value against its cited source before you rely on it.
 <!-- public:end status -->

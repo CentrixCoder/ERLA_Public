@@ -619,28 +619,44 @@ def _subagent_transcripts(transcript: str) -> list[str]:
 
 def decide(inp: Mapping[str, Any]) -> dict[str, Any] | None:
     """The hook's output for a Stop or SubagentStop input, or None to let the turn end silently."""
+    return check(inp)[0]
+
+
+def record(inp: Mapping[str, Any], outcome: str, **counts: Any) -> dict[str, Any]:
+    """The log line for one checked answer (erla.hooklog writes it): outcome and counts, never the answer's text or
+    values, which may come from a restricted document (production-readiness 2026-11-30, m11)."""
+    return {"cmd": "hook.answergate", "event": str(inp.get("hook_event_name") or ""),
+            "agent_type": str(inp.get("agent_type") or ""), "session_id": str(inp.get("session_id") or ""),
+            "outcome": outcome, **counts}
+
+
+def check(inp: Mapping[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """(the hook's output, the log record): the record is None for an answer outside the gate's scope, else one of
+    the outcomes passed, sent_back (blocked once) or warned (reached the user with values still unverified)."""
     text = str(inp.get("last_assistant_message") or "")
     packet = len(_sections(text)) >= 2
     if not packet and not reported_values(text):      # nothing reported: no transcript read (most turns)
-        return None
+        return None, None
     sub = inp.get("hook_event_name") == "SubagentStop"
     if sub and inp.get("agent_type") != ERLA_AGENT:   # the hook entry also matches the Professor: its report is
-        return None                                   # checked by the check gate, not an answer to the user
+        return None, None                             # checked by the check gate, not an answer to the user
     main = str(inp.get("agent_transcript_path") or "") if sub else str(inp.get("transcript_path") or "")
     # The whole session, not the turn: in a real transcript few lines carry the turn's promptId and the tool calls
     # are not among them (agent eval A01, 2026-11-02), so a turn found by promptId held no ERLA call. A session that
     # used ERLA is in scope for every answer, and every request in it holds inputs.
     entries = _read(main, ())
     if not (sub or packet or _uses_erla(entries)):
-        return None
+        return None, None
     sources = entries + [e for p in ([] if sub else _subagent_transcripts(main))
                          for e in _read(p, ("verify_packet", "verification_id"))]
     inputs = "\n".join(t for t in map(_user_text, entries) if GATE_TAG not in t)   # never the gate's own feedback
     missing = unverified(text, verified_numbers(sources), inputs)
     claims = unverified_claims(text, verified_claims(sources)) if packet else []
     clashes = inconsistencies(text, verified_bindings(sources), inputs)
+    counts = {"packet": packet, "reported": len(reported_values(text)), "unverified": len(missing),
+              "claims_unbacked": len(claims), "inconsistent": len(clashes)}
     if not (missing or claims or clashes):
-        return None
+        return None, record(inp, "passed", **counts)
 
     def listing(xs: list[str]) -> str:
         return "; ".join(xs[:MAX_LISTED]) + (f"; and {len(xs) - MAX_LISTED} more" if len(xs) > MAX_LISTED else "")
@@ -656,7 +672,7 @@ def decide(inp: Mapping[str, Any]) -> dict[str, Any] | None:
                         f"{listing(claims)}. Treat them as NOT VERIFIED.")
         if clashes:
             said.append(f"the answer contradicts itself or what was verified: {listing(clashes)}.")
-        return {"systemMessage": f"{GATE_TAG}: " + " ".join(said)}
+        return {"systemMessage": f"{GATE_TAG}: " + " ".join(said)}, record(inp, "warned", **counts)
     parts: list[str] = []
     if missing:
         parts.append(f"your answer reports value(s) that no PASS or COMPUTED verify_packet item of this session "
@@ -670,4 +686,4 @@ def decide(inp: Mapping[str, Any]) -> dict[str, Any] | None:
     if clashes:
         parts.append(f"the answer is not consistent: {listing(clashes)}. Correct the value or quantity, or report the "
                      "conflict in section D with each source (G3.4).")
-    return {"decision": "block", "reason": f"{GATE_TAG}: " + " ".join(parts)}
+    return {"decision": "block", "reason": f"{GATE_TAG}: " + " ".join(parts)}, record(inp, "sent_back", **counts)

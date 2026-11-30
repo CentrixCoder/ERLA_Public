@@ -110,6 +110,10 @@ def _capture(fn, *args) -> str:
 
 _REQUEST_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar("erla_request_id", default=None)
 TOOL_LOG = "tool_calls.jsonl"     # one line per MCP tool call (kept apart from retrieval_log.jsonl's records)
+# Rolls over to tool_calls.1.jsonl at this size (one older generation). Sized from the owner's site, measured
+# 2026-11-30: 85 MB in 28 days, about 3 MB a day, so the two generations keep roughly two weeks, more than the
+# 7-day window of scripts/health_report.py --days 7 (production-readiness 2026-11-30, m3).
+TOOL_LOG_MAX_BYTES = 20 * 1024 * 1024
 
 
 def _request_id() -> str | None:
@@ -129,7 +133,7 @@ def _log_call(tool: str, request_id: str, duration_ms: float, outcome: str, erro
     try:
         append_log(cfg, {"cmd": "mcp.tool", "tool": tool, "request_id": request_id,
                          "duration_ms": round(duration_ms, 1), "outcome": outcome, "error_type": error_type},
-                   TOOL_LOG)
+                   TOOL_LOG, max_bytes=TOOL_LOG_MAX_BYTES)
     except (OSError, ValueError):   # the log is an aid: a failed write (incl. a G1 refusal) never fails a call
         pass
 
@@ -750,7 +754,9 @@ def t_verify_packet(items: list[dict]) -> dict:
                         store.get_meta(con, "last_index_at"))
     report.append_log(cfg, {"cmd": "mcp.verify", "request_id": _request_id(), "overall": out["overall"],
                             "verification_id": out["verification_id"],
-                            **{f"n_{k.lower()}": v for k, v in out["counts"].items()}})
+                            **{f"n_{k.lower()}": v for k, v in out["counts"].items()},
+                            # FAILs that were malformed calls (wrong fields), counted apart by health_report.py
+                            "n_malformed": sum(1 for i in out["items"] if i.get("malformed"))})
     return out
 
 
@@ -1140,7 +1146,8 @@ def build_server():
         "and checks in code that every reported value (or quote) is really there. items: [{doc_id, locator, "
         "value, units, quantity}] - a material property also gives its temper, direction, basis, thickness and form "
         "as reported (checked against the column the value is printed in); a value from a table names its row (quantity plus material, temper, form, direction, or row = the row's label) and is checked against that row; a converted value adds source_value + "
-        "source_units (the conversion is recomputed); kind 'quote' checks text; kind 'computed' gives the calc_id and "
+        "source_units (the conversion is recomputed); kind 'quote' gives the quoted words in text (not value) and checks "
+        "they are printed at the locator; kind 'computed' gives the calc_id and "
         "calc_output a calculation tool returned (checked against that run; scale 2 for a total from a half length, "
         "any other factor with the equation it comes from) "
         "or, when no tool applies, not_covered with the reason (listed as COMPUTED, not checked); a computed value with "

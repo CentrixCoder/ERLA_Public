@@ -668,7 +668,12 @@ def _check_conversion(item: dict[str, Any], res: dict[str, Any]) -> None:
 def _check_quote(sel: list[sqlite3.Row], item: dict[str, Any], res: dict[str, Any]) -> None:
     text = str(item.get("text") or "")
     if not text.strip():
-        res.update(status="FAIL", reason="quote item without text")
+        # a malformed call, not a quote that failed: nothing was checked. In November 2026 agents sent 811 quotes with
+        # their words in `value`; the old reason did not name the field, so they never corrected it (readiness
+        # 2026-11-30). `malformed` keeps these out of the health report's unverified share.
+        moved = " (this item gave them in `value`)" if str(item.get("value") or "").strip() else ""
+        res.update(status="FAIL", malformed=True,
+                   reason=f"quote item without text: put the quoted words in `text`, not `value`{moved}, and call again")
         return
     if len(text.split()) > QUOTE_MAX_WORDS:
         res["warnings"].append(f"quote is {len(text.split())} words; G5.2 allows at most {QUOTE_MAX_WORDS}")
@@ -839,7 +844,8 @@ def _check_claim(con: sqlite3.Connection, docs: dict[int, _Doc], groups: Any, it
     from . import attribution
     text = attribution.strip_tags(str(item.get("text") or ""))
     if not text:
-        res.update(status="FAIL", reason="claim item without text (the sentence, without its [S#] tags)")
+        res.update(status="FAIL", malformed=True,      # a malformed call, as a quote without text
+                   reason="claim item without text (the sentence, without its [S#] tags)")
         return
     res["text"] = text
     sources = _claim_sources(item)
