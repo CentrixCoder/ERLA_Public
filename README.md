@@ -228,12 +228,19 @@ already shown, and the desktop extension has no such check. Web requests, includ
 a shell and browser tools, pass a code gate that blocks restricted terms and fails closed. Each release runs
 a shipped set of evaluation cases, adversarial ones included, and a search-quality check on a test library.
 Handbook tables are indexed with their row and column labels, so table values verify in code (after the
-first refresh under 1.0.0). Known limits:
+first refresh under 1.0.0).
+
+The latest production-readiness assessment, on 2026-11-30 against 1.0.6, rated both layers Production: the
+software (tests, gates, packaging) and the AI (evaluations, code-enforced checks). It found no major defect. The
+smaller findings each have an owner and a target release. Known limits:
 
 - A value in a table whose headings did not survive extraction is reported NOT VERIFIED, with the page and
   column to read.
 - Some long analyses cost more than their targets.
 - Two rules (following a link a document asks for, getting around a paywall) rest on the agent's judgment.
+- 1.0.6 was tested on Windows only: the Linux CI run did not start.
+- The tool-call log (`logs/tool_calls.jsonl` in the site folder) is not rotated. With the control panel open it
+  grows by tens of MB a month, and you can delete it safely.
 
 Check a value against its cited source before you rely on it.
 <!-- public:end status -->
